@@ -13,11 +13,14 @@
   networking.networkmanager.enable = true;
   networking.firewall.enable = true;
 
-  # Nothing is published to the internet. Public HTTP(S) will arrive
-  # through a Cloudflare Tunnel (outbound). LAN clients may use SSH,
-  # DNS, and Traefik. Cluster pods reach those services on ClusterIPs
-  # and do not need these host ports.
-  # MQTT broker on 1883.
+  # Nothing is published to the internet. Public HTTP(S) arrives
+  # through a Cloudflare Tunnel (outbound).
+  # Only the SSH port is filtered here. k3s DNATs 53, 80, 443 and 1883
+  # (Blocky, Traefik, MQTT) and its NodePorts in nat PREROUTING. The
+  # packets are forwarded to pods and never reach this INPUT chain, so
+  # these rules do not limit those ports to the LAN.
+  # Pods also use these ports: Blocky maps the *.luisbeu.de names to
+  # the node's LAN address.
   networking.firewall.extraCommands = ''
     iptables -A nixos-fw -s 192.168.1.0/24 -p tcp -m multiport --dports 22,53,80,443,1883 -j nixos-fw-accept
     iptables -A nixos-fw -s 192.168.1.0/24 -p udp --dport 53 -j nixos-fw-accept
@@ -127,6 +130,28 @@
 
   programs.coolercontrol.enable = true;
 
+  # Sensors and fan headers.
+  # nct6775 drives the board's Super I/O fan headers (an NCT6799 here).
+  # drivetemp shows the SATA disk temperatures as hwmon sensors.
+  boot.kernelModules = [ "nct6775" "drivetemp" ];
+
+  # Data pool "mnemosyne": raidz2
+  # over the four 18 TB disks, so any two can fail. Created once by hand
+  # (README, "Data pool"). NixOS imports it at boot and ZFS mounts its
+  # datasets. mnemosyne/k8s at /mnemosyne/k8s backs the `raid`
+  # StorageClass in the helios repo.
+  boot.supportedFilesystems = [ "zfs" ];
+  boot.zfs.extraPools = [ "mnemosyne" ];
+  # Root is ext4. Never force-import a pool another host may hold.
+  boot.zfs.forceImportRoot = false;
+  # ZFS will not import a pool last used under another host ID. From
+  # /etc/machine-id. Keep it across reinstalls.
+  networking.hostId = "47c9833a";
+  # Cap the read cache (ARC) at 12 GiB, so k3s and Ollama keep their RAM.
+  boot.kernelParams = [ "zfs.zfs_arc_max=12884901888" ];
+  # Reads every block monthly and repairs bad ones from parity.
+  services.zfs.autoScrub.enable = true;
+
   # CDI so containers can see the GPU.
   virtualisation.docker = {
     enable = true;
@@ -138,6 +163,13 @@
     enable = true;
     role = "server";
     extraFlags = [ "--write-kubeconfig-mode=644" ];
+  };
+
+  # Volumes on /mnemosyne/k8s are host paths. Start after ZFS has mounted
+  # them, or a pod would get a fresh empty directory on the root disk.
+  systemd.services.k3s = {
+    wants = [ "zfs-mount.service" ];
+    after = [ "zfs-mount.service" ];
   };
 
   # Lets VS Code Remote-SSH work: patches the downloaded server for NixOS.

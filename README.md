@@ -76,3 +76,29 @@ task check -- helios    # evaluate only
 task test -- helios     # activate, do not change the boot default
 task switch -- helios   # activate and set the boot default
 ```
+
+## Data pool
+
+`mnemosyne` is a ZFS raidz2 over the four 18 TB disks: any two can fail. `machines/helios.nix` imports it at boot and scrubs it monthly. The pool itself is created once by hand. This wipes the four disks.
+
+The empty `/mnemosyne` directory on the root disk is made immutable first. The pool mounts over it. If the pool is ever missing, nothing can write to `/mnemosyne`, so pods fail instead of starting on empty directories on the NVMe.
+
+```sh
+sudo mkdir /mnemosyne
+sudo chattr +i /mnemosyne
+sudo zpool create -o ashift=12 \
+  -O compression=lz4 -O atime=off -O xattr=sa -O acltype=posixacl -O dnodesize=auto \
+  -O mountpoint=/mnemosyne \
+  mnemosyne raidz2 \
+  /dev/disk/by-id/ata-TOSHIBA_MG09ACA18TE_X3M0A00XFJDH \
+  /dev/disk/by-id/ata-TOSHIBA_MG09ACA18TE_65T0A0BNFJDH \
+  /dev/disk/by-id/ata-TOSHIBA_MG09ACA18TE_Y5X2A0D7FJDH \
+  /dev/disk/by-id/ata-TOSHIBA_MG09ACA18TE_85T2A0QGFJDH
+sudo zfs create mnemosyne/k8s
+```
+
+`/mnemosyne/k8s` holds the volumes of the `raid` StorageClass in the helios repo.
+
+After a reinstall the pool imports by itself, as long as `networking.hostId` is unchanged. Do not run `zpool create` again.
+
+Check: `zpool status mnemosyne` shows `ONLINE` and no errors. A failed disk shows `DEGRADED`. Replace it with `sudo zpool replace mnemosyne <old-id> /dev/disk/by-id/<new-id>`.
