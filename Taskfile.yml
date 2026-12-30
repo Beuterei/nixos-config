@@ -1,4 +1,4 @@
-# Host tasks. The argument after -- is the host.
+# Host and secret tasks. The argument after -- is the host, or the file for sops:*.
 version: "3"
 
 tasks:
@@ -17,3 +17,24 @@ tasks:
     desc: Activate the configuration and make it the boot default
     cmds:
       - sudo nixos-rebuild switch --flake .#{{.CLI_ARGS}}
+
+  sops:encrypt:
+    desc: Encrypt secrets/<name>.yaml to secrets/<name>.enc.yaml and delete the plaintext
+    cmds:
+      - |
+        set -e
+        out="{{trimSuffix ".yaml" .CLI_ARGS}}.enc.yaml"
+        sops --encrypt "{{.CLI_ARGS}}" > "$out.tmp"
+        mv "$out.tmp" "$out"
+        rm "{{.CLI_ARGS}}"
+
+  sops:edit:
+    desc: Edit secrets/<name>.enc.yaml in $EDITOR and re-encrypt it
+    interactive: true
+    cmds:
+      - sops {{.CLI_ARGS}}
+
+  sops:decrypt:
+    desc: Print secrets/<name>.enc.yaml. Writes no file.
+    cmds:
+      - sops --decrypt {{.CLI_ARGS}}

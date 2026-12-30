@@ -1,0 +1,74 @@
+{ config, pkgs, currentSystemUser, ... }:
+
+let
+  graceSeconds = 30;
+
+  schedCmd = pkgs.writeShellScript "upssched-cmd" ''
+    [ "$1" = onbatt ] && exec ${pkgs.nut}/bin/upsmon -c fsd
+  '';
+in
+{
+  # Decrypted to /run/secrets at activation, readable by root only.
+  sops = {
+    defaultSopsFile = ../secrets/ups.enc.yaml;
+    age.keyFile = "/home/${currentSystemUser}/.config/sops/age/keys.txt";
+    age.sshKeyPaths = [ ];
+    gnupg.sshKeyPaths = [ ];
+    secrets.upsmon_password = { };
+  };
+
+  power.ups = {
+    enable = true;
+    mode = "standalone";
+
+    ups.cyberpower = {
+      driver = "usbhid-ups";
+      port = "auto";
+      directives = [
+        "vendorid = 0764"
+        # This brand counts in whole minutes. Outlets off 2 min after the
+        # command, back on at 3 min or when mains returns.
+        "offdelay = 120"
+        "ondelay = 180"
+      ];
+    };
+
+    users.upsmon = {
+      passwordFile = config.sops.secrets.upsmon_password.path;
+      upsmon = "primary";
+    };
+
+    upsmon = {
+      monitor.cyberpower.user = "upsmon";
+      settings = {
+        # Through logind, so the kubelet can stop pods first.
+        SHUTDOWNCMD = "${pkgs.systemd}/bin/systemctl poweroff -i";
+        NOTIFYCMD = "${pkgs.nut}/bin/upssched";
+        NOTIFYFLAG = [
+          [ "ONBATT" "SYSLOG+EXEC" ]
+          [ "ONLINE" "SYSLOG+EXEC" ]
+        ];
+      };
+    };
+
+    schedulerRules = "${pkgs.writeText "upssched.conf" ''
+      CMDSCRIPT ${schedCmd}
+      PIPEFN /run/upssched/upssched.pipe
+      LOCKFN /run/upssched/upssched.lock
+      AT ONBATT * START-TIMER onbatt ${toString graceSeconds}
+      AT ONLINE * CANCEL-TIMER onbatt
+    ''}";
+  };
+
+  systemd.tmpfiles.rules = [
+    "d /run/upssched 0750 nutmon nutmon -"
+  ];
+
+  # Stop pods cleanly before k3s and ZFS go down.
+  services.k3s.gracefulNodeShutdown = {
+    enable = true;
+    shutdownGracePeriod = "60s";
+    shutdownGracePeriodCriticalPods = "15s";
+  };
+  services.logind.settings.Login.InhibitDelayMaxSec = 60;
+}

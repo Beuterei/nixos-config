@@ -56,5 +56,7 @@
 
   home.packages = [
     pkgs.claude-code
+    # Every file in scripts/, as a command without the .sh.
+    (import ../../lib/scripts.nix { inherit pkgs; })
   ];
 }

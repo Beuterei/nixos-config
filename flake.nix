@@ -14,6 +14,12 @@
       url = "github:nix-community/nixos-vscode-server";
     };
 
+    # Decrypts secrets/ on the host at activation.
+    sops-nix = {
+      url = "github:Mic92/sops-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Claude Code, updated far more often than nixpkgs.
     claude-code = {
       url = "github:sadjow/claude-code-nix";

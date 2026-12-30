@@ -4,6 +4,7 @@
 {
   imports = [
     ./hardware/helios.nix
+    ./ups.nix
   ];
 
   boot.loader.systemd-boot.enable = true;
@@ -220,6 +221,7 @@
   environment.systemPackages = with pkgs; [
     docker-compose
     btop
+    tmux
     nvtopPackages.nvidia
     nodejs_24
     wget

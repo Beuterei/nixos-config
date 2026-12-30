@@ -3,3 +3,8 @@
 # nix build results
 result
 result-*
+
+# Plaintext secrets. Only *.enc.yaml is committed.
+secrets/**
+!secrets/**/
+!secrets/**/*.enc.yaml
