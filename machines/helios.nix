@@ -88,6 +88,15 @@
 
   hardware.nvidia-container-toolkit.enable = true;
 
+  # Prometheus in the cluster scrapes these. The firewall admits pods, not the LAN.
+  services.prometheus.exporters = {
+    smartctl = {
+      enable = true;
+      maxInterval = "5m";
+    };
+    nvidia-gpu.enable = true;
+  };
+
   # CDI spec for the Zigbee coordinator. The generic CDI plugin in the
   # cluster advertises it, so Zigbee2MQTT gets the stick without a
   # privileged pod. CDI needs the device node itself, not the by-id
