@@ -1,7 +1,7 @@
 { config, pkgs, currentSystemUser, ... }:
 
 let
-  graceSeconds = 30;
+  graceSeconds = 120;
 
   schedCmd = pkgs.writeShellScript "upssched-cmd" ''
     [ "$1" = onbatt ] && exec ${pkgs.nut}/bin/upsmon -c fsd
@@ -26,10 +26,10 @@ in
       port = "auto";
       directives = [
         "vendorid = 0764"
-        # This brand counts in whole minutes. Outlets off 2 min after the
-        # command, back on at 3 min or when mains returns.
+        # This brand counts in whole minutes. Outlets off 2 min after the command.
+        # A positive ondelay turns them back on without mains, so -1 disables that timer.
         "offdelay = 120"
-        "ondelay = 180"
+        "ondelay = -1"
       ];
     };
 
@@ -67,8 +67,10 @@ in
   # Stop pods cleanly before k3s and ZFS go down.
   services.k3s.gracefulNodeShutdown = {
     enable = true;
-    shutdownGracePeriod = "60s";
-    shutdownGracePeriodCriticalPods = "15s";
+    # Total. Normal pods get this minus the critical share, so 240s. Postgres may
+    # wait 180s for clients to disconnect. Ends early once all pods have stopped.
+    shutdownGracePeriod = "300s";
+    shutdownGracePeriodCriticalPods = "60s";
   };
-  services.logind.settings.Login.InhibitDelayMaxSec = 60;
+  services.logind.settings.Login.InhibitDelayMaxSec = 300;
 }
