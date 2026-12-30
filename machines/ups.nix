@@ -60,6 +60,20 @@ in
     ''}";
   };
 
+  # Prometheus in the cluster scrapes this. The firewall admits pods, not the LAN.
+  # The exporter leaves out runtime and watts unless they are listed.
+  services.prometheus.exporters.nut = {
+    enable = true;
+    nutVariables = [
+      "battery.charge"
+      "battery.runtime"
+      "input.voltage"
+      "ups.load"
+      "ups.realpower"
+      "ups.status"
+    ];
+  };
+
   systemd.tmpfiles.rules = [
     "d /run/upssched 0750 nutmon nutmon -"
   ];
